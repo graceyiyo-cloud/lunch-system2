@@ -1,13 +1,531 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>餐點統計綜合管理系統</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
 
+    <style>
+        /* --- 全域導覽樣式 --- */
+        .app-nav {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 9999;
+        }
+        .nav-btn {
+            padding: 12px 20px;
+            background: #475569; /* 修改為沉穩灰藍 (slate-600) */
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            white-space: nowrap;
+            text-align: center;
+        }
+        .nav-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0,0,0,0.2);
+            background: #334155; /* hover 時稍微加深 (slate-700) */
+        }
+        .nav-btn.active {
+            background: #64748B; /* active 時稍微調亮 (slate-500) */
+            color: white;
+            font-weight: bold;
+            /* 移除原本的 border: 2px solid white; 改為無邊框，靠顏色區分 */
+        }
+        .page-container { display: none; }
+        .page-container.active { display: block; }
+
+        /* --- 網頁一：每日金額 CSS (替換為莫蘭迪藍/灰藍風格) --- */
+        #page1 { background-color: #f8fafc; font-family: 'Noto Sans TC', sans-serif; color: #475569; padding: 20px; padding-bottom: 100px; }
+        #page1 .journal-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
+
+        /* --- 網頁二：月結統計 CSS --- */
+        #page2 { font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft JhengHei", sans-serif; background: #F2F0EB; padding: 20px; letter-spacing: 0.05em; padding-bottom: 100px; }
+        #page2 .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+        #page2 h1 { text-align: center; color: #455A64; font-weight: normal; margin-bottom: 30px; }
+        #page2 .control-panel { display: flex; gap: 20px; background: #E8E6E1; padding: 20px; border-radius: 8px; margin-bottom: 25px; align-items: center; color: #444; }
+        #page2 .main-content { display: grid; grid-template-columns: 1.2fr 2fr; gap: 25px; }
+        #page2 .section { border: 1px solid #EBEBEB; border-radius: 8px; padding: 20px; background: #fff; display: flex; flex-direction: column; margin-bottom: 25px; }
+        #page2 h3 { border-bottom: 2px solid #F0F0F0; padding-bottom: 15px; display: flex; justify-content: space-between; align-items: center; color: #444; font-size: 1.1rem; font-weight: 600; }
+        #page2 .scroll-area { overflow-y: auto; border: 1px solid #F5F5F5; border-radius: 4px; max-height: 400px; }
+        #page2 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        #page2 th, #page2 td { text-align: left; padding: 12px 15px; border-bottom: 1px solid #F0F0F0; }
+        #page2 #summaryTable th:nth-child(2), #page2 #summaryTable td:nth-child(2), #page2 #dailyTable th:nth-child(2), #page2 #dailyTable td:nth-child(2) { text-align: right; }
+        #page2 th { background-color: #E0E5DF; color: #333; position: sticky; top: 0; z-index: 10; font-weight: 700; }
+        #page2 .excluded-header-row { background-color: #F7F7F7; color: #777; font-size: 13px; text-align: center; padding: 8px; }
+        #page2 .excluded-row { background-color: #FCFCFC; color: #AAA; }
+        #page2 .name-cell { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        #page2 .btn { border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; color: white; font-size: 13px; display: none; }
+        #page2 #copyBtn { background-color: #7A918D; }
+        #page2 #copyImgBtn { background-color: #6B7C8A; }
+        #page2 .btn-group { display: flex; gap: 10px; }
+        #page2 .price-input { width: 70px; text-align: right; border: 1px solid #DDD; border-radius: 4px; padding: 5px; color: #B05B5B; }
+        #page2.capturing .price-input { display: none !important; }
+        #page2.capturing .price-text { display: inline !important; font-weight: bold; color: #B05B5B; }
+        .diff-warning { color: #d93025; font-size: 12px; margin-right: 4px; vertical-align: middle; cursor: help; }
+    </style>
+</head>
+<body>
+
+    <nav class="app-nav">
+        <button class="nav-btn active" onclick="switchPage(1)">1. 每日金額</button>
+        <button class="nav-btn" onclick="switchPage(2)">2. 月結統計</button>
+    </nav>
+
+    <div id="page1" class="page-container active">
+        <div class="max-w-md mx-auto pt-2 pb-6">
+            <header class="mb-2 text-center">
+                <h1 class="text-2xl font-normal tracking-[0.15em] text-slate-700 mb-1">．每日訂餐金額紀錄．</h1>
+                <div class="w-8 h-px bg-slate-300 mx-auto"></div>
+            </header>
+            <div class="space-y-6">
+                <section>
+                    <label class="text-xs font-medium text-slate-400 mb-2 block">輸入訂單內容</label>
+                    <textarea id="orderInput2" class="w-full h-44 p-4 journal-box outline-none resize-none text-sm text-slate-700 leading-relaxed" placeholder="請在此貼上..."></textarea>
+                    <div class="flex gap-3 mt-3">
+                        <button onclick="handleCalculate2()" class="flex-[2] bg-slate-600 hover:bg-slate-700 transition-colors text-white text-sm py-3 rounded shadow-sm">開始統計</button>
+                        <button onclick="handleClear2()" class="flex-1 border border-slate-300 text-slate-500 transition-colors text-sm py-3 rounded hover:bg-slate-100">清空</button>
+                    </div>
+                </section>
+                <div id="resultArea2" class="hidden space-y-5">
+                    <article class="journal-box p-6 relative bg-white">
+                        <div id="lunchResults2" class="space-y-2 text-base mb-5"></div>
+                        <div id="drinkResults2" class="space-y-2 text-base"></div>
+                        <div class="mt-6 pt-4 border-t border-dotted border-slate-300 space-y-2">
+                            <div id="floor1Row2" class="hidden flex justify-between items-baseline text-slate-500"><span class="text-xs tracking-widest font-medium">1F 合計</span><div class="text-lg font-light"><span id="floor1TotalDisplay2">0</span> 元</div></div>
+                            <div class="flex justify-between items-baseline text-slate-500"><span class="text-xs tracking-widest font-medium">3F 合計</span><div class="text-lg font-light"><span id="floor3TotalDisplay2">0</span> 元</div></div>
+                            <div class="flex justify-between items-baseline pt-2 border-t border-slate-100"><span class="text-xs text-slate-400">總合計</span><div class="text-2xl font-light text-slate-800"><span id="grandTotal2">0</span> <span class="text-xs font-normal">元</span></div></div>
+                        </div>
+                        <div class="flex gap-2 mt-5">
+                            <button onclick="saveToHistory2()" class="flex-1 py-3 border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 text-xs rounded">記入歷史</button>
+                            <button id="copyBtn2_real" onclick="handleCopy2()" class="flex-1 py-3 border border-slate-300 bg-slate-100 hover:bg-slate-200 transition-colors text-slate-700 font-medium text-xs rounded flex items-center justify-center gap-1">複製結果</button>
+                        </div>
+                    </article>
+                </div>
+                <section class="pt-6 border-t border-slate-200">
+                    <div class="flex justify-between items-end mb-4 px-1"><h3 class="text-xs font-medium text-slate-500">歷史紀錄</h3><select id="monthFilter2" onchange="renderHistory2()" class="bg-transparent text-xs text-slate-500 outline-none text-right"></select></div>
+                    <div class="bg-slate-100 p-3 rounded mb-4 flex justify-between items-center border border-slate-200"><span class="text-xs text-slate-500">本月累計</span><span class="text-lg font-medium text-slate-700" id="monthTotalDisplay2">0 元</span></div>
+                    <div id="historyList2" class="space-y-2"></div>
+                </section>
+            </div>
+        </div>
+        <textarea id="hiddenCopyArea2" class="absolute -top-full opacity-0" readonly></textarea>
+    </div>
+
+    <div id="page2" class="page-container">
+        <div class="container">
+            <h1>月結餐點費用統計</h1>
+            <div class="control-panel">
+                <div>1. 上傳檔案：<input type="file" id="fileInput" accept=".txt"></div>
+                <div>2. 選擇月份：<select id="monthSelect"></select></div>
+                <div style="margin-left:auto;"><button onclick="clearAllData()" style="font-size: 11px; background: none; border: 1px solid #ccc; color: #999; cursor: pointer; border-radius: 4px; padding: 2px 8px;">手動清除所有緩存</button></div>
+            </div>
+            <div class="main-content">
+                <div class="left-column">
+                    <div class="section">
+                        <h3><span>人員費用總計</span><span id="grandTotalDisplay" style="color: #5D4037;">0</span></h3>
+                        <div class="scroll-area" id="summaryScrollArea">
+                            <table id="summaryTable">
+                                <thead><tr><th style="width:70%">姓名</th><th style="width:30%">金額</th></tr></thead>
+                                <tbody id="includedBody"></tbody>
+                                <tbody><tr class="excluded-header-row"><td colspan="2">▼ 排除不計區域 (不列入總額)</td></tr></tbody>
+                                <tbody id="excludedBody" class="excluded-row"></tbody>
+                            </table>
+                        </div>
+                        <div id="nonMonthlyList" class="non-monthly-box" style="display:none;"></div>
+                    </div>
+                    <div class="section">
+                        <h3><span>每日結算總額</span><span id="dailyGrandTotalDisplay" style="color: #5D4037;">0</span></h3>
+                        <div class="scroll-area"><table id="dailyTable"><thead><tr><th style="width:60%">日期</th><th style="width:40%">當日總額</th></tr></thead><tbody id="dailyBody"></tbody></table></div>
+                    </div>
+                </div>
+                <div class="section" style="min-height: 600px;">
+                    <h3><div>個人明細：<span id="selectedPersonName">-</span></div><div class="btn-group"><button id="copyBtn" class="btn">📋 複製文字</button><button id="copyImgBtn" class="btn">🖼️ 複製圖片</button></div></h3>
+                    <div id="captureArea" style="background: white; padding: 15px; border-radius: 6px;">
+                        <h4 id="imgTitle" style="margin: 0 0 15px 0; display:none; border-bottom: 2px solid #8FA39D; padding-bottom: 8px; font-size: 18px; color: #333;"></h4>
+                        <div id="personalDetail"></div>
+                        <div id="imgFooter" style="display:none; margin-top:25px; padding:15px; background-color:#F4F7F6; border-radius:8px; border:1px solid #E0EAE8;">
+                            <div style="transform: translateY(-5px); font-size:13px; color:#546E7A; line-height:1.6;">
+                                <div id="imgFooterMonthText" style="font-weight:bold; color:#455A64; margin-bottom:4px;">2月的午餐錢~Line pay或是匯款都可以~</div>
+                                <div style="margin-bottom:10px;">(不要ipass money)</div>
+                                <div style="font-size:11px; color:#90A4AE; letter-spacing:0.1em; border-top:1px solid #DCE6E5; padding-top:8px;">↓匯款帳號↓</div>
+                                <div style="font-family:monospace; font-size:14px; color:#37474F;">京城銀行 總行營業部 (054)<br>001280705711</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 通用切換邏輯
+        function switchPage(p) {
+            document.querySelectorAll('.page-container').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('page'+p).classList.add('active');
+            document.querySelectorAll('.nav-btn')[p-1].classList.add('active');
+            if(p === 2) { render(); buildDailyTable(); }
+        }
+
+        function buttonFeedback(btn, originalText) {
+            btn.textContent = "✅ 已複製！";
+            setTimeout(() => { btn.textContent = originalText; }, 1500);
+        }
+
+        /* --- 網頁二 JS (月結統計) --- */
+        let rawFileText = ""; let forceIncludeDates = new Set(); let excludedUsers = new Set();
+        let personalStats = {}; let dailyStats = {}; let nonMonthlyDates = []; let currentSelectedUser = null;
+
+        window.onload = function() { loadFromLocalStorage(); updateMonthSelector2(); renderHistory2(); lucide.createIcons(); };
+
+        function saveToLocalStorage() {
+            const data = { rawFileText, forceIncludeDates: Array.from(forceIncludeDates), excludedUsers: Array.from(excludedUsers), lastSelectedMonth: document.getElementById('monthSelect').value };
+            localStorage.setItem('lunchStatsData', JSON.stringify(data));
+        }
+
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem('lunchStatsData');
+            if (saved) {
+                const data = JSON.parse(saved);
+                rawFileText = data.rawFileText || "";
+                forceIncludeDates = new Set(data.forceIncludeDates || []);
+                excludedUsers = new Set(data.excludedUsers || []);
+                if (rawFileText) { updateMonthDropdown(data.lastSelectedMonth); render(); }
+            }
+        }
+
+        function clearAllData(silent = false) {
+            if(silent || confirm("確定要清除所有紀錄並重設網頁嗎？")) {
+                localStorage.removeItem('lunchStatsData');
+                location.reload();
+            }
+        }
+
+        function updateMonthDropdown(preSelected) {
+            const matches = rawFileText.match(/\d{4}\.\d{2}\.\d{2}/g);
+            if(matches) {
+                const months = [...new Set(matches.map(d => d.substring(0, 7).replace(/\./g, '-')))].sort().reverse();
+                const select = document.getElementById('monthSelect');
+                select.innerHTML = months.map(m => `<option value="${m}">${m.replace(/-/g, '.')}月</option>`).join('');
+                if (preSelected && months.includes(preSelected)) select.value = preSelected;
+            }
+        }
+
+        function extractDayData(lines) {
+            const dayData = {};
+            lines.forEach(line => {
+                let t = line.trim();
+                if (!t || t.includes("$$月結") || t.includes("結單") || t === "---" || t === "午餐" || t.includes("飲料")) return;
+                const nameMatch = t.match(/^([^\d\s\-:：]{2,8})\s*[-:：]{1,2}(.*)$/);
+                if (nameMatch) {
+                    let name = nameMatch[1].trim().replace(/^\$/, ''); if (name === "小計") return;
+                    let content = nameMatch[2].trim();
+                    if (!dayData[name]) dayData[name] = { total: 0, items: [], hasError: false };
+                    let price = content.includes('=') ? parseInt(content.split('=').pop().match(/\d+/)) : parseInt(content.match(/\d+$/));
+                    if (isNaN(price)) { dayData[name].hasError = true; dayData[name].items.push({ text: "⚠️ " + content, price: 0 }); }
+                    else { dayData[name].total += price; dayData[name].items.push({ text: content, price: price }); }
+                }
+            });
+            return dayData;
+        }
+
+        function parseLunchFile(text, targetMonth) {
+            const lines = text.split(/\r?\n/); const result = {};
+            const dateRegex = /^(\d{4}\.\d{2}\.\d{2})/; let datePositions = []; nonMonthlyDates = [];
+            lines.forEach((line, idx) => { const m = line.match(dateRegex); if (m) datePositions.push({ idx, date: m[1].replace(/\./g, '-') }); });
+            datePositions.forEach((pos, i) => {
+                if (!pos.date.startsWith(targetMonth)) return;
+                const nextIdx = datePositions[i+1] ? datePositions[i+1].idx : lines.length;
+                const dayLines = lines.slice(pos.idx, nextIdx);
+                if (dayLines.some(l => l.includes("$$月結")) || forceIncludeDates.has(pos.date.replace(/-/g, '.'))) {
+                    
+                    // FIXED: 找到「訂單明細」的第一個起始位置，避免因為 findLastIndex 跳過整個訂單，直接抓到摘要區
+                    let lastLunchIdx = dayLines.findLastIndex(l => l.trim().replace(/\s/g, '') === "午餐");
+                    let lastDrinkIdx = dayLines.findLastIndex(l => l.trim().replace(/\s/g, '') === "飲料");
+                    
+                    let indices = [lastLunchIdx, lastDrinkIdx].filter(idx => idx !== -1);
+                    let startIdx = 0;
+                    if (indices.length > 0) {
+                        startIdx = Math.min(...indices);
+                    } else {
+                        let lastJieDanIdx = dayLines.findLastIndex(l => l.includes("結單"));
+                        if (lastJieDanIdx !== -1) {
+                            startIdx = lastJieDanIdx;
+                        } else {
+                            let last3F = dayLines.findLastIndex(l => l.trim().toUpperCase() === "3F");
+                            let last1F = dayLines.findLastIndex(l => l.trim().toUpperCase() === "1F");
+                            let fIndices = [last3F, last1F].filter(idx => idx !== -1);
+                            if (fIndices.length > 0) startIdx = Math.min(...fIndices);
+                        }
+                    }
+                    
+                    result[pos.date] = extractDayData(dayLines.slice(startIdx));
+                } else nonMonthlyDates.push(pos.date.replace(/-/g, '.'));
+            });
+            return result;
+        }
+
+        document.getElementById('fileInput').addEventListener('change', e => {
+            const reader = new FileReader();
+            reader.onload = () => { rawFileText = reader.result; updateMonthDropdown(); render(); saveToLocalStorage(); };
+            reader.readAsText(e.target.files[0]);
+        });
+
+        document.getElementById('monthSelect').addEventListener('change', () => { render(); saveToLocalStorage(); });
+
+        function render() {
+            const month = document.getElementById('monthSelect').value; if(!month) return;
+            const data = parseLunchFile(rawFileText, month); personalStats = {}; dailyStats = {};
+            for (let date in data) {
+                if (!dailyStats[date]) dailyStats[date] = 0;
+                for (let name in data[date]) {
+                    if (!personalStats[name]) personalStats[name] = { total: 0, details: [], error: false };
+                    personalStats[name].total += data[date][name].total; dailyStats[date] += data[date][name].total;
+                    if (data[date][name].hasError) personalStats[name].error = true;
+                    personalStats[name].details.push({ date, text: data[date][name].items.map(i=>i.text).join('、'), price: data[date][name].total });
+                }
+            }
+            buildTable(); buildDailyTable(); renderNonMonthly();
+        }
+
+        function buildTable() {
+            const inc = document.getElementById('includedBody'); const exc = document.getElementById('excludedBody');
+            inc.innerHTML = ''; exc.innerHTML = ''; let grand = 0;
+            Object.keys(personalStats).sort().forEach(name => {
+                const isExc = excludedUsers.has(name); const stats = personalStats[name]; if (!isExc) grand += stats.total;
+                const tr = document.createElement('tr'); if (isExc) tr.className = 'excluded-row';
+                tr.innerHTML = `<td><div class="name-cell"><input type="checkbox" ${isExc?'':'checked'} onchange="toggleUser('${name}')"><span onclick="selectUser('${name}')">${name}${stats.error?'*':''}</span></div></td><td onclick="selectUser('${name}')" id="sum-${name}">${stats.total.toLocaleString()}</td>`;
+                if (isExc) exc.appendChild(tr); else inc.appendChild(tr);
+            });
+            document.getElementById('grandTotalDisplay').textContent = grand.toLocaleString();
+            document.getElementById('dailyGrandTotalDisplay').textContent = grand.toLocaleString();
+        }
+
+        function toggleUser(name) { if (excludedUsers.has(name)) excludedUsers.delete(name); else excludedUsers.add(name); buildTable(); saveToLocalStorage(); }
+        function selectUser(name) { currentSelectedUser = name; updateDetail(name); }
+        
+        function buildDailyTable() {
+            const body = document.getElementById('dailyBody'); body.innerHTML = '';
+            const history = JSON.parse(localStorage.getItem('mealTracker_art_v2') || '[]');
+            Object.keys(dailyStats).sort().forEach(d => {
+                const displayDate = d.replace(/-/g,'/');
+                const historyEntry = history.find(h => h.date === displayDate);
+                const hasDiff = historyEntry && historyEntry.amount !== dailyStats[d];
+                const warningTag = hasDiff ? `<span class="diff-warning" title="與每日金額紀錄不符 (紀錄為 ${historyEntry.amount.toLocaleString()})">⚠️</span>` : '';
+                body.innerHTML += `<tr><td>${displayDate}</td><td id="daily-sum-${d}" style="text-align:right;">${warningTag}${dailyStats[d].toLocaleString()}</td></tr>`;
+            });
+        }
+
+        function updateDetail(name) {
+            const stats = personalStats[name]; document.getElementById('selectedPersonName').textContent = name;
+            document.getElementById('copyBtn').style.display = document.getElementById('copyImgBtn').style.display = 'inline-block';
+            const box = document.getElementById('personalDetail');
+            box.innerHTML = stats.details.sort((a,b)=>a.date.localeCompare(b.date)).map((d,i) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #eee;">
+                    <div style="flex:1; display:flex; align-items:center;">
+                        <span style="font-size:14px; margin-top:-2px;">${d.date.substring(5).replace('-','/')}：${d.text}</span>
+                    </div>
+                    <input type="number" class="price-input" value="${d.price}" oninput="handlePriceChange('${name}', ${i}, this.value, this)">
+                    <span class="price-text" style="display:none;">${d.price}</span>
+                </div>
+            `).join('') + `<div style="text-align:right; font-weight:bold; margin-top:10px;">總計：<span id="detail-total-${name}">${stats.total.toLocaleString()}</span></div>`;
+        }
+
+        function handlePriceChange(name, idx, val, el) {
+            val = parseInt(val) || 0; const old = personalStats[name].details[idx].price; const date = personalStats[name].details[idx].date;
+            personalStats[name].details[idx].price = val; personalStats[name].total += (val - old);
+            dailyStats[date] += (val - old); buildTable(); buildDailyTable(); updateDetail(name);
+        }
+
+        function renderNonMonthly() {
+            const el = document.getElementById('nonMonthlyList'); if (nonMonthlyDates.length > 0) {
+                el.style.display = 'block'; el.innerHTML = `<strong>非月結日期：</strong><br>` + nonMonthlyDates.map(d => `<span onclick="forceIncludeDates.add('${d}');render();saveToLocalStorage();" style="cursor:pointer; text-decoration:underline; margin-right:8px;">${d}</span>`).join('');
+            } else el.style.display = 'none';
+        }
+
+        function getCurrentMonthLabel() {
+            const select = document.getElementById('monthSelect');
+            if (select && select.value) { const parts = select.value.split('-'); return parseInt(parts[1], 10).toString(); }
+            return (new Date().getMonth() + 1).toString();
+        }
+
+        document.getElementById('copyBtn').onclick = function() {
+            const monthStr = getCurrentMonthLabel();
+            let txt = `${monthStr}月的午餐錢~Line pay或是匯款都可喔\n(不要ipass money)\n\n↓匯款帳號↓\n京城銀行 總行營業部\n054\n001280705711`;
+            navigator.clipboard.writeText(txt).then(() => { buttonFeedback(this, "📋 複製文字"); });
+        };
+
+        document.getElementById('copyImgBtn').onclick = function() {
+            const area = document.getElementById('captureArea'); const title = document.getElementById('imgTitle');
+            const footer = document.getElementById('imgFooter'); const footerMonthText = document.getElementById('imgFooterMonthText');
+            const btn = this; const monthStr = getCurrentMonthLabel();
+            footerMonthText.textContent = `${monthStr}月的午餐錢~Line pay或是匯款都可以~`;
+            title.style.display = 'block'; title.textContent = `【${currentSelectedUser} 餐費明細】`;
+            footer.style.display = 'block'; document.getElementById('page2').classList.add('capturing');
+            html2canvas(area, { scale: 2 }).then(canvas => {
+                canvas.toBlob(blob => { navigator.clipboard.write([new ClipboardItem({"image/png": blob})]).then(() => { buttonFeedback(btn, "🖼️ 複製圖片"); }); });
+                title.style.display = 'none'; footer.style.display = 'none'; document.getElementById('page2').classList.remove('capturing');
+            });
+        };
+
+        /* --- 網頁一 JS (每日金額) --- */
+        let currentStats2 = null; let historyData2 = JSON.parse(localStorage.getItem('mealTracker_art_v2') || '[]');
+        function handleCalculate2() {
+            const raw = document.getElementById('orderInput2').value.trim(); if (!raw) return;
+            const stats = { lunch: { '3F': 0, '1F': 0, total: 0 }, drink: { '3F': 0, '1F': 0, total: 0 } };
+            const lines = raw.split('\n');
+            let lastLunchIdx = lines.findLastIndex(l => l.trim().replace(/\s/g, '') === "午餐");
+            let lastDrinkIdx = lines.findLastIndex(l => l.trim().replace(/\s/g, '') === "飲料");
+            
+            let indices = [lastLunchIdx, lastDrinkIdx].filter(i => i !== -1);
+            let startIdx = 0;
+            if (indices.length > 0) {
+                startIdx = Math.min(...indices);
+            } else {
+                let lastJieDanIdx = lines.findLastIndex(l => l.includes("結單"));
+                if (lastJieDanIdx !== -1) {
+                    startIdx = lastJieDanIdx;
+                } else {
+                    let last3F = lines.findLastIndex(l => l.trim().toUpperCase() === "3F");
+                    let last1F = lines.findLastIndex(l => l.trim().toUpperCase() === "1F");
+                    let fIndices = [last3F, last1F].filter(i => i !== -1);
+                    if (fIndices.length > 0) startIdx = Math.min(...fIndices);
+                }
+            }
+
+            // FIXED: 預設 cat 為 'lunch'，避免只貼上明細時沒有標題導致不會計算
+            let cat = 'lunch', floor = '';
+            lines.slice(startIdx).forEach(line => {
+                const t = line.trim(); 
+                if (t.replace(/\s/g, '') === '午餐') cat = 'lunch'; 
+                else if (t.replace(/\s/g, '') === '飲料') cat = 'drink';
+                
+                if (t.toUpperCase().includes('3F')) floor = '3F'; 
+                else if (t.toUpperCase().includes('1F')) floor = '1F';
+                
+                const match = t.match(/(\d+)\s*元?\s*$/);
+                if (match && cat && floor) { const v = parseInt(match[1]); stats[cat][floor] += v; stats[cat].total += v; }
+            });
+            currentStats2 = stats; renderUI2();
+        }
+        function renderUI2() {
+            document.getElementById('resultArea2').classList.remove('hidden');
+            const gen = (d, t) => {
+                if (d.total === 0) return '';
+                let html = `<div class="text-xs text-slate-400 mb-1 border-b pb-1 border-slate-100">${t}</div>`;
+                if (d['3F'] > 0) html += `<div class="flex justify-between"><span>3F</span><span>${d['3F'].toLocaleString()}</span></div>`;
+                if (d['1F'] > 0) html += `<div class="flex justify-between"><span>1F</span><span>${d['1F'].toLocaleString()}</span></div>`;
+                if (d['3F'] > 0 && d['1F'] > 0) {
+                    html += `<div class="flex justify-between border-t border-slate-100 mt-1 pt-1 font-medium text-slate-600"><span class="text-[10px] opacity-70">└ ${t}小計</span><span>${d.total.toLocaleString()}</span></div>`;
+                }
+                return html;
+            };
+            document.getElementById('lunchResults2').innerHTML = gen(currentStats2.lunch, '午餐');
+            document.getElementById('drinkResults2').innerHTML = gen(currentStats2.drink, '飲料');
+            const f1 = currentStats2.lunch['1F'] + currentStats2.drink['1F']; const f3 = currentStats2.lunch['3F'] + currentStats2.drink['3F'];
+            document.getElementById('floor1Row2').classList.toggle('hidden', f1 === 0);
+            document.getElementById('floor1TotalDisplay2').textContent = f1.toLocaleString();
+            document.getElementById('floor3TotalDisplay2').textContent = f3.toLocaleString();
+            document.getElementById('grandTotal2').textContent = (f1 + f3).toLocaleString();
+        }
+        function saveToHistory2() {
+            if (!currentStats2) return; const total = currentStats2.lunch.total + currentStats2.drink.total;
+            const date = new Date().toISOString().split('T')[0].replace(/-/g,'/');
+            historyData2.push({ id: Date.now(), date, month: date.substring(0,7), amount: total });
+            localStorage.setItem('mealTracker_art_v2', JSON.stringify(historyData2));
+            updateMonthSelector2(); renderHistory2();
+        }
+        function updateMonthSelector2() {
+            const months = [...new Set(historyData2.map(i => i.month))].sort().reverse();
+            document.getElementById('monthFilter2').innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join('') || '<option value="">無</option>';
+        }
+        function renderHistory2() {
+            const m = document.getElementById('monthFilter2').value;
+            const filtered = historyData2.filter(i => i.month === m).sort((a, b) => a.date.localeCompare(b.date));
+            document.getElementById('monthTotalDisplay2').textContent = filtered.reduce((s,i)=>s+i.amount, 0).toLocaleString() + " 元";
+            document.getElementById('historyList2').innerHTML = filtered.map(i => `
+                <div class="journal-box p-3 flex justify-between items-center transition-colors hover:bg-slate-50">
+                    <input type="text" onchange="editDate2(${i.id}, this.value)" value="${i.date}" class="bg-transparent outline-none w-24 text-xs text-slate-400 focus:text-slate-600">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-slate-400">$</span>
+                        <input type="text" onchange="editAmount2(${i.id}, this.value)" value="${i.amount.toLocaleString()}" class="bg-transparent outline-none w-20 text-right text-slate-600 font-medium text-xs focus:bg-white focus:ring-1 focus:ring-slate-200 rounded px-1">
+                        <button onclick="deleteRecord2(${i.id})" class="text-slate-300 hover:text-red-400 transition-colors ml-1">✕</button>
+                    </div>
+                </div>`).join('');
+        }
+        function editDate2(id, val) {
+            const idx = historyData2.findIndex(i => i.id === id);
+            if (idx > -1) {
+                const newDate = val.trim();
+                if (/^\d{4}\/\d{2}\/\d{2}$/.test(newDate)) {
+                    historyData2[idx].date = newDate;
+                    historyData2[idx].month = newDate.substring(0, 7);
+                    localStorage.setItem('mealTracker_art_v2', JSON.stringify(historyData2));
+                    updateMonthSelector2();
+                    renderHistory2();
+                    buildDailyTable();
+                } else {
+                    alert("日期格式應為 YYYY/MM/DD");
+                    renderHistory2();
+                }
+            }
+        }
+        function editAmount2(id, val) {
+            const idx = historyData2.findIndex(i => i.id === id);
+            if (idx > -1) { 
+                historyData2[idx].amount = parseInt(val.replace(/,/g, '')) || 0; 
+                localStorage.setItem('mealTracker_art_v2', JSON.stringify(historyData2)); 
+                renderHistory2(); 
+                buildDailyTable();
+            }
+        }
+        function deleteRecord2(id) { if (confirm("是否移除此紀錄？")) { historyData2 = historyData2.filter(i => i.id !== id); localStorage.setItem('mealTracker_art_v2', JSON.stringify(historyData2)); updateMonthSelector2(); renderHistory2(); buildDailyTable(); } }
+        
+        function handleCopy2() {
+            if (!currentStats2) return;
+            const b = (t, d) => {
+                if (d.total === 0) return '';
+                let res = `${t}\n`;
+                if (d['3F'] > 0) res += `3F：${d['3F']}\n`;
+                if (d['1F'] > 0) res += `1F：${d['1F']}\n`;
+                if (d['3F'] > 0 && d['1F'] > 0) res += `小計：${d.total}\n`;
+                return res.trim();
+            };
+
+            let contentArray = [];
+            const lunch = b("午餐", currentStats2.lunch);
+            if (lunch) contentArray.push(lunch);
+            
+            const drink = b("飲料", currentStats2.drink);
+            if (drink) contentArray.push(drink);
+            
+            const total3F = currentStats2.lunch['3F'] + currentStats2.drink['3F'];
+            
+            let finalTxt = contentArray.join('\n\n---\n\n');
+            if (contentArray.length > 0) {
+                finalTxt += '\n\n---\n\n';
+            }
+            finalTxt += `3F總計：${total3F}\n\n$$月結`;
+
+            document.getElementById('hiddenCopyArea2').value = finalTxt; 
+            document.getElementById('hiddenCopyArea2').select();
+            document.execCommand('copy'); 
+            buttonFeedback(document.getElementById('copyBtn2_real'), "複製結果");
+        }
+        function handleClear2() { document.getElementById('orderInput2').value = ''; document.getElementById('resultArea2').classList.add('hidden'); }
+    </script>
+</body>
+</html>
