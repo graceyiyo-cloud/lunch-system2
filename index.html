@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>餐點統計綜合管理系統</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -70,6 +71,9 @@
         #page2 .btn { border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; color: white; font-size: 13px; display: none; }
         #page2 #copyBtn { background-color: #7A918D; }
         #page2 #copyImgBtn { background-color: #6B7C8A; }
+        #page2 #downloadAllBtn { background-color: #5F7482; }
+        #page2 .btn:disabled { cursor: wait; opacity: 0.65; }
+        #page2 .btn svg { width: 15px; height: 15px; stroke-width: 1.8; }
         #page2 .btn-group { display: flex; gap: 10px; }
         #page2 .price-input { width: 70px; text-align: right; border: 1px solid #DDD; border-radius: 4px; padding: 5px; color: #B05B5B; }
         #page2.capturing .price-input { display: none !important; }
@@ -136,6 +140,9 @@
                 <div class="left-column">
                     <div class="section">
                         <h3><span>人員費用總計</span><span id="grandTotalDisplay" style="color: #5D4037;">0</span></h3>
+                        <button id="downloadAllBtn" class="btn" type="button" style="display:none; align-items:center; justify-content:center; gap:6px; margin-bottom:12px; width:100%;">
+                            <i data-lucide="download"></i><span>下載全部人的明細</span>
+                        </button>
                         <div class="scroll-area" id="summaryScrollArea">
                             <table id="summaryTable">
                                 <thead><tr><th style="width:70%">姓名</th><th style="width:30%">金額</th></tr></thead>
@@ -152,7 +159,7 @@
                     </div>
                 </div>
                 <div class="section" style="min-height: 600px;">
-                    <h3><div>個人明細：<span id="selectedPersonName">-</span></div><div class="btn-group"><button id="copyBtn" class="btn">📋 複製文字</button><button id="copyImgBtn" class="btn">🖼️ 複製圖片</button></div></h3>
+                    <h3><div>個人明細：<span id="selectedPersonName">-</span></div><div class="btn-group"><button id="copyBtn" class="btn"><i data-lucide="copy"></i><span>複製文字</span></button><button id="copyImgBtn" class="btn"><i data-lucide="image"></i><span>複製圖片</span></button></div></h3>
                     <div id="captureArea" style="background: white; padding: 15px; border-radius: 6px;">
                         <h4 id="imgTitle" style="margin: 0 0 15px 0; display:none; border-bottom: 2px solid #8FA39D; padding-bottom: 8px; font-size: 18px; color: #333;"></h4>
                         <div id="personalDetail"></div>
@@ -181,8 +188,11 @@
         }
 
         function buttonFeedback(btn, originalText) {
-            btn.textContent = "✅ 已複製！";
-            setTimeout(() => { btn.textContent = originalText; }, 1500);
+            const label = btn.querySelector('span');
+            if (label) {
+                label.textContent = "已複製";
+                setTimeout(() => { label.textContent = originalText; }, 1500);
+            }
         }
 
         /* --- 網頁二 JS (月結統計) --- */
@@ -312,6 +322,7 @@
             });
             document.getElementById('grandTotalDisplay').textContent = grand.toLocaleString();
             document.getElementById('dailyGrandTotalDisplay').textContent = grand.toLocaleString();
+            document.getElementById('downloadAllBtn').style.display = Object.keys(personalStats).length ? 'flex' : 'none';
         }
 
         function toggleUser(name) { if (excludedUsers.has(name)) excludedUsers.delete(name); else excludedUsers.add(name); buildTable(); saveToLocalStorage(); }
@@ -365,7 +376,7 @@
         document.getElementById('copyBtn').onclick = function() {
             const monthStr = getCurrentMonthLabel();
             let txt = `${monthStr}月的午餐錢~Line pay或是匯款都可喔\n(不要ipass money)\n\n↓匯款帳號↓\n京城銀行 總行營業部\n054\n001280705711`;
-            navigator.clipboard.writeText(txt).then(() => { buttonFeedback(this, "📋 複製文字"); });
+            navigator.clipboard.writeText(txt).then(() => { buttonFeedback(this, "複製文字"); });
         };
 
         document.getElementById('copyImgBtn').onclick = function() {
@@ -376,9 +387,62 @@
             title.style.display = 'block'; title.textContent = `【${currentSelectedUser} 餐費明細】`;
             footer.style.display = 'block'; document.getElementById('page2').classList.add('capturing');
             html2canvas(area, { scale: 2 }).then(canvas => {
-                canvas.toBlob(blob => { navigator.clipboard.write([new ClipboardItem({"image/png": blob})]).then(() => { buttonFeedback(btn, "🖼️ 複製圖片"); }); });
+                canvas.toBlob(blob => { navigator.clipboard.write([new ClipboardItem({"image/png": blob})]).then(() => { buttonFeedback(btn, "複製圖片"); }); });
                 title.style.display = 'none'; footer.style.display = 'none'; document.getElementById('page2').classList.remove('capturing');
             });
+        };
+
+        function canvasToBlob(canvas) {
+            return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('圖片產生失敗')), 'image/png'));
+        }
+
+        function safeFileName(name) {
+            return name.replace(/[\\/:*?"<>|]/g, '_').trim();
+        }
+
+        document.getElementById('downloadAllBtn').onclick = async function() {
+            const names = Object.keys(personalStats).sort();
+            if (!names.length) return;
+
+            const btn = this; const label = btn.querySelector('span');
+            const area = document.getElementById('captureArea'); const title = document.getElementById('imgTitle');
+            const footer = document.getElementById('imgFooter'); const footerMonthText = document.getElementById('imgFooterMonthText');
+            const monthStr = getCurrentMonthLabel(); const previousUser = currentSelectedUser;
+            const zip = new JSZip();
+
+            btn.disabled = true;
+            document.getElementById('page2').classList.add('capturing');
+            title.style.display = 'block'; footer.style.display = 'block';
+            footerMonthText.textContent = `${monthStr}月的午餐錢~Line pay或是匯款都可以~`;
+
+            try {
+                if (document.fonts && document.fonts.ready) await document.fonts.ready;
+                for (let i = 0; i < names.length; i++) {
+                    const name = names[i];
+                    label.textContent = `產生中 ${i + 1}/${names.length}`;
+                    currentSelectedUser = name; updateDetail(name);
+                    title.textContent = `【${name} 餐費明細】`;
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff' });
+                    zip.file(`${safeFileName(name)}${monthStr}月.png`, await canvasToBlob(canvas));
+                }
+
+                label.textContent = '正在壓縮';
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const url = URL.createObjectURL(zipBlob); const link = document.createElement('a');
+                link.href = url; link.download = `${monthStr}月全員餐費明細.zip`;
+                document.body.appendChild(link); link.click(); link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (error) {
+                console.error(error);
+                alert(`下載失敗：${error.message}`);
+            } finally {
+                title.style.display = 'none'; footer.style.display = 'none';
+                document.getElementById('page2').classList.remove('capturing');
+                btn.disabled = false; label.textContent = '下載全部人的明細';
+                if (previousUser && personalStats[previousUser]) { currentSelectedUser = previousUser; updateDetail(previousUser); }
+                else { currentSelectedUser = null; document.getElementById('selectedPersonName').textContent = '-'; document.getElementById('personalDetail').innerHTML = ''; }
+            }
         };
 
         /* --- 網頁一 JS (每日金額) --- */
