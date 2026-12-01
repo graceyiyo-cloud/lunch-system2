@@ -244,7 +244,9 @@
                     let name = nameMatch[1].trim().replace(/^\$/, ''); if (name === "小計") return;
                     let content = nameMatch[2].trim();
                     if (!dayData[name]) dayData[name] = { total: 0, items: [], hasError: false };
-                    let price = content.includes('=') ? parseInt(content.split('=').pop().match(/\d+/)) : parseInt(content.match(/\d+$/));
+                    const credit = content.match(/^發票中獎折抵\s*[-－−]\s*(\d+)$/);
+                    const price = credit ? -Number(credit[1]) :
+                        content.includes('=') ? parseInt(content.split('=').pop().match(/\d+/)) : parseInt(content.match(/\d+$/));
                     if (isNaN(price)) { dayData[name].hasError = true; dayData[name].items.push({ text: "⚠️ " + content, price: 0 }); }
                     else { dayData[name].total += price; dayData[name].items.push({ text: content, price: price }); }
                 }
